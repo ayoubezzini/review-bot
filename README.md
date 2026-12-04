@@ -118,12 +118,41 @@ This finding is wrong: `getIsAdminAttribute` is Laravel's accessor naming conven
 `$user->is_admin`. It shows the main limit of small models: they miss framework conventions and can suggest
 harmful changes. Always check a finding before acting on it.
 
+## Real case: a pull request with planted problems
+
+[Pull request #1](https://github.com/ayoubezzini/review-bot/pull/1) adds `examples/PostsController.php`, a small
+Laravel controller with 7 problems planted on purpose and no hint in the code. Both models reviewed it and posted
+their findings on the pull request.
+
+| Planted problem | Line | 3B | 7B |
+|---|---|---|---|
+| SQL injection (string concatenation) | 32 | ✅ | ✅ |
+| Mass assignment (`$request->all()`) | 39 | ✅ (pointed at line 40) | ❌ |
+| Missing authorization on `destroy` | 46–54 | ✅ (generic) | ❌ |
+| `if ($post = null)`: an assignment instead of a comparison | 50 | ❌ | ✅ (labelled "security", vague fix) |
+| N+1 query (`$post->author`, `$post->comments` in a loop) | 22–23 | ❌ | ❌ |
+| `env()` used in a controller | 41 | ❌ | ❌ |
+| Mail sent during the request instead of queued | 41 | ❌ | ❌ |
+| **Caught** | | **3 / 7** | **2 / 7** |
+| Noise | | none | 1 duplicate, 1 wrong ("wrap the delete in a transaction") |
+| Time (laptop GPU) | | 12 s | 24 s |
+
+What it shows:
+
+- The bigger model was not better: the 7B found the real bug the 3B missed, but missed two security problems and
+  added noise.
+- The 3B's comments are mostly copied word for word from `rules.md`: it matches the checklist rather than
+  understanding the code.
+- Neither model caught the N+1 query, one of the most common problems in Laravel code, even though it is in the rules.
+- Line numbers can be off by one.
+
 ## Results so far
 
-| Model | Memory | Time on a 4-file PR, CPU only, 2 threads | Pull requests reviewed | Findings |
-|---|---|---|---|---|
-| `qwen2.5-coder:3b` | 2.6 GB | 2.4 min | 1 | 0 |
-| `qwen2.5-coder:7b` | 5.3 GB | 9.3 min | 3 | 1 (a false positive) |
+| Model | Memory | Time on a 4-file PR, CPU only, 2 threads | Planted problems caught |
+|---|---|---|---|
+| `qwen2.5-coder:3b` | 2.6 GB | 2.4 min | 3 / 7 |
+| `qwen2.5-coder:7b` | 5.3 GB | 9.3 min | 2 / 7 |
 
+On three real pull requests of the reviewed repository, the 7B made one finding, a false positive (the sample above).
 Both models run fast enough for fewer than 10 pull requests a day, but their review quality is far below commercial
 AI code review tools. The reports in `reports/` are not committed: they contain code from the reviewed repository.
